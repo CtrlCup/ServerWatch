@@ -94,7 +94,7 @@ Die erweiterte **ServerWatch_Multi.ino** bietet:
 | **ESP32-C3** | Microcontroller mit WiFi | 1x pro Server |
 | **Optokoppler** (z. B. PC817) | Schaltet den Power-Button galvanisch getrennt | 1x (Multi mit Reset: 2x) |
 | **Widerstand** ca. 330 Ω | Vorwiderstand für die Optokoppler-LED | 1x pro Optokoppler |
-| **Spannungsteiler** (2 Widerstände) | Nur nötig, wenn die Spannungserkennung an 5 V Standby hängt | 2x |
+| **Spannungsteiler** (2 Widerstände) | Nur nötig, wenn die Spannungserkennung an 5 V hängt | 2x |
 | **Jumper Kabel** | Verbindung zum Mainboard | nach Bedarf |
 
 ### GPIO-Belegung
@@ -119,12 +119,14 @@ Die Schaltungen zeigen gleich die empfohlene sichere Variante: einen Spannungste
 **Spannungserkennung (GPIO 4)**
 
 ```
-5V Standby (Mainboard) ──[ R1 10 kΩ ]──┬──[ R2 15 kΩ ]── GND (Mainboard und ESP)
-                                       │
-                                       └────────────── GPIO 4 (ESP32-C3)
+5V geschaltet (Netzteil) ──[ R1 10 kΩ ]──┬──[ R2 15 kΩ ]── GND (Mainboard und ESP)
+                                         │
+                                         └────────────── GPIO 4 (ESP32-C3)
 ```
 
-Aus 5 V werden so etwa 3 V am Pin, das liegt unter den 3,3 V, die der ESP32 verträgt, und ist für ihn sicher als HIGH erkennbar. Bei 3,3 V Standby ist kein Teiler nötig.
+Aus 5 V werden so etwa 3 V am Pin, das liegt unter den 3,3 V, die der ESP32 verträgt, und ist für ihn sicher als HIGH erkennbar. Bei 3,3 V ist kein Teiler nötig.
+
+> ⚠️ **Nicht die Standby-Spannung (5VSB) verwenden:** Sie liegt auch bei ausgeschaltetem Server an. Der ESP hielte ihn dann immer für eingeschaltet und würde „Starten“ mit „Server läuft bereits“ ablehnen. Nimm eine Spannung, die nur im Betrieb anliegt, zum Beispiel die 5 V (rot) an einem Molex- oder SATA-Stromstecker. Auch USB-Ports führen auf vielen Mainboards im ausgeschalteten Zustand Spannung.
 
 **Power-Button (GPIO 3), Optokoppler PC817**
 
@@ -144,7 +146,7 @@ Pin 1 (Anode) bekommt das Signal über den Vorwiderstand, Pin 2 (Kathode) geht a
 
 > 💡 **Ohne Spannungsabgriff:** Ist `POWER_CHECK_PIN` nicht mit dem Mainboard verbunden, setze `usePowerSense = false`. Dann zählt allein die Erreichbarkeit im Netzwerk, und die Stromversorgung erscheint als „Kein Sensor“.
 
-> 💡 **Stromversorgung des ESP:** Betreibe den ESP nicht am USB-Port des überwachten Servers. Der Port ist ausgeschaltet, wenn der Server aus ist, und kann bei Lastwechseln einbrechen. Ein eigenes Netzteil ist die sichere Wahl (siehe [Troubleshooting](#-troubleshooting)).
+> 💡 **Stromversorgung des ESP:** Betreibe den ESP nicht am USB-Port des überwachten Servers. Der Port kann ausgeschaltet sein, wenn der Server aus ist, und kann bei Lastwechseln einbrechen. Ein eigenes Netzteil ist die sichere Wahl (siehe [Troubleshooting](#-troubleshooting)).
 
 ---
 
@@ -198,7 +200,7 @@ In der Arduino IDE findest du beide unter Werkzeuge → Bibliotheken verwalten. 
    |---------|-----------|
    | `WIFI_SSID`, `WIFI_PASSWORD` | dein WLAN (2,4 GHz) |
    | `WEB_USER`, `WEB_PASSWORD` | Login für das Web-Interface, nur mit `useLogin = true` (ohne `secrets.h` gilt `admin` / `serverwatch`, **bitte eigenes Passwort setzen**) |
-   | `SWARM_KEY` | nur Multi: gemeinsamer Schlüssel aller ESPs, mindestens 16 Zeichen, auf allen ESPs identisch. Ohne gültigen Schlüssel bleibt der Schwarm (Erkennung und Fernsteuerung zwischen ESPs) ausgeschaltet. |
+   | `SWARM_KEY` | nur Multi: gemeinsamer Schlüssel aller ESPs, mindestens 16 Zeichen, auf allen ESPs identisch. Ohne gültigen Schlüssel bleibt der Schwarm (Erkennung und Fernsteuerung zwischen ESPs) ausgeschaltet. Der Beispielwert aus der Vorlage zählt nicht als gültig. Findet ein ESP einen anderen mit abweichendem Schlüssel, zeigt das Dashboard einen Hinweis. |
 
    Die WLAN-Daten stehen nicht mehr im Sketch. Fehlt `secrets.h`, kompiliert der Sketch mit Platzhaltern, der ESP verbindet sich dann aber nicht.
 
@@ -422,6 +424,8 @@ Läuft der Server schon (erreichbar oder Spannung vorhanden), antwortet der ESP 
 { "success": false, "error": "Server läuft bereits" }
 ```
 
+Innerhalb von 30 s nach dem letzten Start kommt ebenfalls 409 („Server startet gerade, bitte kurz warten“), damit ein zweiter Druck den bootenden Server nicht ausschaltet.
+
 #### `GET /api/diag`
 Diagnosedaten, siehe [Diagnose](#diagnose-apidiag).
 
@@ -451,7 +455,7 @@ Status aller bekannten Server:
       "espReachable": true,
       "pingTime": 4,
       "hasReset": true,
-      "version": "1.1.0"
+      "version": "1.1.1"
     },
     "112233445566": {
       "isLocal": false,
@@ -461,7 +465,7 @@ Status aller bekannten Server:
 }
 ```
 
-Der lokale Server steht unter dem Schlüssel `local`, andere ESPs unter ihrer ID (MAC ohne Doppelpunkte). `serverPower` ist `null`, wenn der betreffende ESP mit `usePowerSense = false` läuft. `lastSeenAgo` (ms seit der letzten Antwort), `uptime` (ms) und `rssi` kommen nur bei entfernten ESPs. Nicht erreichbare ESPs bleiben mit `espReachable: false` in der Liste und fallen nach 24 Stunden heraus.
+`swarmKeyMismatch` (IP-Adresse) erscheint nur, wenn ein gefundener ESP einen anderen `SWARM_KEY` hat. Der lokale Server steht unter dem Schlüssel `local`, andere ESPs unter ihrer ID (MAC ohne Doppelpunkte). `serverPower` ist `null`, wenn der betreffende ESP mit `usePowerSense = false` läuft. `lastSeenAgo` (ms seit der letzten Antwort), `uptime` (ms) und `rssi` kommen nur bei entfernten ESPs. Nicht erreichbare ESPs bleiben mit `espReachable: false` in der Liste und fallen nach 24 Stunden heraus.
 
 #### `POST /control`
 Löst eine Aktion aus. JSON und eigener Origin sind Pflicht, Login nur mit `useLogin = true`.
@@ -481,7 +485,7 @@ Antwort bei Erfolg: `{"success":true}`, sonst `{"success":false,"error":"..."}` 
 |------|-----------|
 | 400 | ungültiges JSON, kein Ziel oder unbekannte Aktion |
 | 404 | unbekanntes Ziel |
-| 409 | `power`, obwohl der Server läuft („Server läuft bereits“); `shutdown`, obwohl er aus ist („Server ist bereits aus“); `reset`, obwohl er aus ist („Server ist aus“); oder ein Taster wird gerade gedrückt |
+| 409 | `power`, obwohl der Server läuft („Server läuft bereits“); `shutdown`, obwohl er aus ist („Server ist bereits aus“); `reset`, obwohl er aus ist („Server ist aus“, nur mit Spannungsabgriff); `power` innerhalb von 30 s nach dem letzten `power` oder `reset` („Server startet gerade“); oder ein Taster wird gerade gedrückt |
 | 501 | `reset`, aber `RESET_BUTTON_PIN` ist -1 |
 | 504 | der Ziel-ESP antwortet nicht |
 
@@ -533,7 +537,7 @@ Beide Versionen liefern unter `GET /api/diag` (Login nur mit `useLogin = true`, 
   "wifi_disconnects": 0,
   "last_disconnect_reason": 0,
   "max_loop_ms": 12,
-  "version": "1.1.0"
+  "version": "1.1.1"
 }
 ```
 
@@ -637,7 +641,7 @@ setInterval(updateStatus, 5000);  // Auto-Refresh alle 5 Sekunden
 - ✅ Prüfe die Verkabelung des Optokopplers, besonders die Polung der Transistor-Seite
 - ✅ Erhöhe oder verringere `onTime` bzw. `powerButtonTime` (manche Mainboards brauchen länger)
 - ✅ Beim klassischen ESP32 darf der Ausgang kein Pin mit Sonderfunktion sein (siehe [GPIO-Belegung](#gpio-belegung))
-- ✅ Der ESP drückt nicht, wenn der Server als „läuft bereits“ gilt (Antwort 409)
+- ✅ Der ESP drückt nicht, wenn der Server als „läuft bereits“ gilt (Antwort 409). Kommt das auch bei ausgeschaltetem Server, hängt die Spannungserkennung vermutlich an der Standby-Spannung (siehe [Verkabelung](#verkabelung))
 
 ### Web-Interface lädt nicht oder fragt immer wieder nach dem Passwort
 - ✅ Überprüfe, ob der ESP32 mit dem WiFi verbunden ist

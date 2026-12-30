@@ -64,6 +64,7 @@ const int pingTimeout = 1000;                     // Millisekunden Timeout für 
 const int watchdogTimeoutS = 15;                  // Sekunden bis zum automatischen Neustart bei Hänger
 const unsigned long wifiRestartTimeout = 300000;  // Neustart, wenn WLAN so lange (ms) getrennt bleibt
 const unsigned long wifiBootTimeout = 20000;      // So lange (ms) wartet setup() auf das WLAN
+const unsigned long startCooldown = 30000;        // So lange (ms) nach "Starten"/"Reset" kein Start-Druck: er würde den bootenden Server ausschalten
 
 // mDNS Service Name
 const char* mdnsServiceName = "serverwatch";      // mDNS Service Name für Auto-Discovery
@@ -72,7 +73,7 @@ const char* mdnsServiceName = "serverwatch";      // mDNS Service Name für Auto
 // ENDE DER KONFIGURATIONSVARIABLEN
 // ========================================
 
-const char* firmwareVersion = "1.1.0";
+const char* firmwareVersion = "1.1.1";
 
 // Webserver und WebSocket
 WebServer server(80);
@@ -129,6 +130,7 @@ String wsToken;                                   // Zugangstoken für den WebSo
 bool wsAuthed[WEBSOCKETS_SERVER_CLIENT_MAX] = {false};
 bool swarmEnabled = false;                        // nur mit eigenem SWARM_KEY (Issue #10)
 bool defaultCredentials = false;
+String swarmKeyMismatchIp;                        // ESP im Netz mit anderem SWARM_KEY, "" = keiner (geschützt durch remoteMutex)
 const unsigned long remoteForgetTimeout = 86400000;  // nicht erreichbare ESPs nach 24 h vergessen
 
 // HTML-Oberfläche: erzeugt aus serverwatch_Multi_interface.html (tools/embed_html.py, Issue #21)
@@ -251,7 +253,7 @@ void setupMDNS() {
     }
     
     if (!swarmEnabled) {
-        Serial.println("Schwarm deaktiviert: SWARM_KEY (mind. 16 Zeichen) in secrets.h setzen");
+        Serial.println("Schwarm deaktiviert: eigenen SWARM_KEY (mind. 16 Zeichen) in secrets.h setzen");
         return;
     }
     // Service advertisen
@@ -300,8 +302,8 @@ bool isValidNodeId(const String& id) {
     return true;
 }
 
-// Status eines anderen ESP per HTTP abfragen
-bool fetchRemoteStatus(const String& ip, RemoteESP& esp) {
+// Status eines anderen ESP per HTTP abfragen; badSignature = Antwort passt nicht zu unserem SWARM_KEY
+bool fetchRemoteStatus(const String& ip, RemoteESP& esp, bool& badSignature) {
     // Challenge-Response: die Antwort muss mit dem Schwarm-Schlüssel signiert sein (Issue #10)
     String challenge = randomHex(16);
     HTTPClient http;
@@ -318,6 +320,8 @@ bool fetchRemoteStatus(const String& ip, RemoteESP& esp) {
             String sig = envelope["sig"] | "";
             if (signedPayload.length() > 0 && constantTimeEquals(sig, hmacHex("st|" + challenge + "|" + signedPayload))) {
                 payload = signedPayload;
+            } else {
+                badSignature = true;
             }
         }
     }
@@ -365,9 +369,12 @@ void scanForESPs() {
     xSemaphoreGive(remoteMutex);
 
     std::vector<String> reached;
+    String mismatchIp;
     for (const String& ip : candidates) {
         RemoteESP esp;
-        bool ok = fetchRemoteStatus(ip, esp);
+        bool badSignature = false;
+        bool ok = fetchRemoteStatus(ip, esp, badSignature);
+        if (badSignature) mismatchIp = ip;
         esp_task_wdt_reset();
         if (!ok || esp.id == nodeId) continue;
         esp.espReachable = true;
@@ -380,6 +387,7 @@ void scanForESPs() {
 
     // Nicht erreichte ESPs als "nicht erreichbar" markieren, erst nach 24 h vergessen
     xSemaphoreTake(remoteMutex, portMAX_DELAY);
+    swarmKeyMismatchIp = mismatchIp;
     auto it = remoteESPs.begin();
     while (it != remoteESPs.end()) {
         if (std::find(reached.begin(), reached.end(), it->first) == reached.end()) {
@@ -422,6 +430,7 @@ String getStatusJson(const char* type) {
     
     // Remote Server
     xSemaphoreTake(remoteMutex, portMAX_DELAY);
+    if (swarmKeyMismatchIp.length() > 0) doc["swarmKeyMismatch"] = swarmKeyMismatchIp;
     for (auto& entry : remoteESPs) {
         const RemoteESP& esp = entry.second;
         JsonObject remote = servers.createNestedObject(entry.first);
@@ -504,30 +513,37 @@ void sendStatusToClients() {
     }
 }
 
-// Taster nicht-blockierend drücken: Pin HIGH, loop() lässt nach Ablauf wieder los
-int pressedPin = -1;
-unsigned long pressStart = 0;
-unsigned long pressDuration = 0;
+// Taster nicht-blockierend drücken: Pin HIGH, eine eigene Task lässt nach Ablauf wieder los.
+// Nicht im loop() loslassen: hängt der an einer langsamen Anfrage, würde aus dem kurzen Druck
+// ein langer und der Server hart ausgeschaltet.
+volatile int pressedPin = -1;
+volatile unsigned long pressDuration = 0;
+unsigned long lastStartPress = 0;                 // letzter Druck durch "Starten" oder "Reset", 0 = noch keiner
+
+void releaseTask(void* param) {
+    vTaskDelay(pdMS_TO_TICKS(pressDuration));
+    digitalWrite(pressedPin, LOW);
+    pressedPin = -1;
+    vTaskDelete(NULL);
+}
 
 bool pressButton(int pin, unsigned long durationMs) {
     if (pressedPin != -1) return false;
-    digitalWrite(pin, HIGH);
     pressedPin = pin;
-    pressStart = millis();
     pressDuration = durationMs;
+    digitalWrite(pin, HIGH);
+    // Höhere Priorität als loop() und Monitor-Task, damit das Loslassen pünktlich kommt
+    if (xTaskCreate(releaseTask, "release", 2048, NULL, 3, NULL) != pdPASS) {
+        digitalWrite(pin, LOW);
+        pressedPin = -1;
+        return false;
+    }
     return true;
 }
 
-void releaseButtonIfDue() {
-    if (pressedPin != -1 && millis() - pressStart >= pressDuration) {
-        digitalWrite(pressedPin, LOW);
-        pressedPin = -1;
-    }
-}
-
-// Läuft der Server? Spannung am Mainboard oder Dienst erreichbar
+// Läuft der Server? Spannung am Mainboard (direkt gelesen, nicht der letzte Messwert) oder Dienst erreichbar
 bool serverIsOn() {
-    return localPowerStatus || localServerReachable;
+    return (usePowerSense && digitalRead(POWER_CHECK_PIN) == HIGH) || localServerReachable;
 }
 
 // Lokalen Server steuern (Issues #11, #12, #13)
@@ -540,12 +556,17 @@ ActionResult executeLocalAction(const String& action) {
     }
     bool on = serverIsOn();
     if (action == "power" && on) return {409, "Server läuft bereits"};
+    if (action == "power" && lastStartPress != 0 && millis() - lastStartPress < startCooldown) {
+        return {409, "Server startet gerade, bitte kurz warten"};
+    }
     if (action == "shutdown" && !on) return {409, "Server ist bereits aus"};
-    if (action == "reset" && !on) return {409, "Server ist aus"};
+    // Ohne Spannungsabgriff ist "aus" nur geraten: ein hängender Server muss sich trotzdem zurücksetzen lassen
+    if (action == "reset" && usePowerSense && !on) return {409, "Server ist aus"};
 
     int pin = action == "reset" ? RESET_BUTTON_PIN : POWER_BUTTON_PIN;
     unsigned long duration = action == "reset" ? resetButtonTime : powerButtonTime;
     if (!pressButton(pin, duration)) return {409, "Es wird bereits ein Taster gedrückt"};
+    if (action != "shutdown") lastStartPress = millis() | 1;  // nach Reset bootet der Server ebenfalls
     Serial.println("Aktion ausgeführt: " + action);
     return {200, ""};
 }
@@ -958,8 +979,9 @@ void setup() {
     
     // Sicherheit
     wsToken = randomHex(16);
-    swarmEnabled = strlen(swarmKey) >= 16;
-    defaultCredentials = useLogin && strcmp(webPassword, "serverwatch") == 0;
+    // Beispielwerte aus secrets.example.h sind öffentlich bekannt und gelten als nicht gesetzt
+    swarmEnabled = strlen(swarmKey) >= 16 && strcmp(swarmKey, "hier-einen-langen-zufaelligen-schluessel-eintragen") != 0;
+    defaultCredentials = useLogin && (strcmp(webPassword, "serverwatch") == 0 || strcmp(webPassword, "bitte-aendern") == 0);
     if (defaultCredentials) Serial.println("WARNUNG: Standard-Passwort aktiv - WEB_PASSWORD in secrets.h setzen");
     
     // Netzwerk Setup
@@ -984,7 +1006,6 @@ void loop() {
     unsigned long loopStart = millis();  // Dauer dieses Durchlaufs für /api/diag (Issue #23)
     server.handleClient();
     webSocket.loop();
-    releaseButtonIfDue();
     
     unsigned long currentMillis = millis();
     

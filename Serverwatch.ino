@@ -43,7 +43,7 @@ const char* localDomain = "fritz.box"; // zusätzliche lokale DNS-Domain des Rou
 // Zeiteinstellungen
 int onTime = 800; // Zeit wie lange der Ausgang bestromt werden soll in Millisekunden
 
-const char* firmwareVersion = "1.1.0";
+const char* firmwareVersion = "1.1.1";
 
 WebServer server(80);
 
@@ -57,6 +57,8 @@ const unsigned long wifiCheckInterval = 10000; // WiFi-Status alle 10 Sekunden p
 const int watchdogTimeoutS = 15;                  // Neustart, wenn loop() so lange (s) hängt
 const unsigned long wifiRestartTimeout = 300000;  // Neustart, wenn WLAN so lange (ms) getrennt bleibt
 const unsigned long wifiBootTimeout = 20000;      // So lange (ms) wartet setup() auf das WLAN
+const unsigned long startCooldown = 30000;        // So lange (ms) nach "Starten" kein zweiter Druck: er würde den bootenden Server ausschalten
+unsigned long lastStartPress = 0;                 // letzter Druck auf den Power-Button, 0 = noch keiner
 bool wifiLost = false;
 String espHostname;
 unsigned long wifiLostSince = 0;
@@ -407,10 +409,16 @@ void handleDiag() {
 void handlePowerOn() {
   if (!requireAuth() || !checkJsonWrite()) return;
   // Kein Power-Druck bei laufendem Server: das würde ihn herunterfahren (Issue #11)
-  if (lastServerStatus || lastPowerStatus) {
+  // Spannung direkt lesen, der letzte Messwert kann einige Sekunden alt sein
+  if (lastServerStatus || (usePowerSense && digitalRead(POWER_CHECK_PIN) == HIGH)) {
     server.send(409, "application/json", "{\"success\":false,\"error\":\"Server läuft bereits\"}");
     return;
   }
+  if (lastStartPress != 0 && millis() - lastStartPress < startCooldown) {
+    sendError(409, "Server startet gerade, bitte kurz warten");
+    return;
+  }
+  lastStartPress = millis() | 1;
   digitalWrite(POWER_BUTTON_PIN, HIGH);
   delay(onTime);
   digitalWrite(POWER_BUTTON_PIN, LOW);
@@ -520,7 +528,7 @@ void setup() {
   const char* headerKeys[] = {"Content-Type", "Origin"};
   server.collectHeaders(headerKeys, 2);
   server.begin();
-  if (useLogin && strcmp(webPassword, "serverwatch") == 0) Serial.println("WARNUNG: Standard-Passwort aktiv - WEB_PASSWORD in secrets.h setzen");
+  if (useLogin && (strcmp(webPassword, "serverwatch") == 0 || strcmp(webPassword, "bitte-aendern") == 0)) Serial.println("WARNUNG: Standard-Passwort aktiv - WEB_PASSWORD in secrets.h setzen");
   Serial.println("Webserver gestartet!");
 
   // Watchdog: startet den ESP neu, wenn loop() hängt (Issue #4)

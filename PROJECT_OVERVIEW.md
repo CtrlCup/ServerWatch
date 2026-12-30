@@ -71,7 +71,8 @@ Arduino IDE note: a sketch must live in a folder of the same name, and two `.ino
 ### 2. `ServerWatch_Multi.ino`
 - **`setup()`**: GPIOs (power, optional reset), WebSocket token, swarm switch (`SWARM_KEY` of at least 16 characters), WiFi (hostname `serverwatch-<name>-<last 6 MAC digits>` from `makeHostname()`), mDNS, web server, WebSocket server, watchdog and the `monitorTask`.
 - **`monitorTask()`**: Own FreeRTOS task. Every `statusCheckInterval` (3 s) it runs `updateLocalStatus()` (TCP connect, power pin) and, if the swarm is enabled, `scanForESPs()` every `scanInterval` (10 s plus up to 3 s jitter). All blocking work (TCP connect, mDNS query, HTTP requests to other ESPs) happens here, so `loop()` never blocks. Shared state (`remoteESPs`) is protected by `remoteMutex`.
-- **`loop()`**: Serves HTTP and WebSocket, releases the pressed button when its time is up (`releaseButtonIfDue()`, buttons are pressed non-blocking), checks WiFi, broadcasts the status to authenticated WebSocket clients every `statusCheckInterval` and tracks the longest loop run.
+- **`loop()`**: Serves HTTP and WebSocket, checks WiFi, broadcasts the status to authenticated WebSocket clients every `statusCheckInterval` and tracks the longest loop run.
+- **`pressButton()` / `releaseTask()`**: Press a button without blocking. A short-lived FreeRTOS task releases it on time, even if `loop()` is stuck on a slow request.
 - **`scanForESPs()`**: Finds other ESPs via `MDNS.queryService`, plus all known ones, fetches `/api/localstatus` with a random challenge and accepts only answers with a valid HMAC. Unreachable ESPs are kept as "not reachable" and forgotten after 24 h.
 - **`executeLocalAction()` / `forwardRemoteAction()`**: Run an action locally or forward it to another ESP using a one-time nonce and a signed request.
 

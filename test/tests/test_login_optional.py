@@ -298,7 +298,7 @@ def test_action_accepts_own_origins(swarm, sketch, login):
     assert act(n, headers={"Origin": origin}).status_code == 200
     assert pressed(swarm, n)
     # Zweite Aktion erst nach Ende des Tastendrucks/Sperrzeit; Statuscode reicht, kein weiterer Druck noetig
-    swarm.sleep(6000)
+    swarm.sleep(31000)  # startCooldown = 30 s
     assert act(n, headers={"Origin": f"http://{n.ip}:{port(swarm)}"}).status_code == 200
 
 

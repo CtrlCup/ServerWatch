@@ -503,6 +503,8 @@ const isLocal = server.isLocal === true;
 const reachable = server.espReachable !== false;
 const isOnline = reachable && server.serverOnline === true;
 const hasPower = reachable && server.serverPower === true;
+const isRunning = isOnline || hasPower;
+const canReset = isRunning || (reachable && server.serverPower === null);
 const card = el('div', 'card' + (isLocal ? ' local' : ''));
 const header = el('div', 'card-header');
 const title = el('div', 'card-title');
@@ -524,11 +526,11 @@ info.appendChild(infoRow('Ping', reachable && server.pingTime ? server.pingTime 
 info.appendChild(infoRow('ESP Status', reachable ? 'Erreichbar' : 'Nicht erreichbar seit ' + formatAgo(server.lastSeenAgo)));
 card.appendChild(info);
 const buttons = el('div', 'button-group');
-buttons.appendChild(actionButton('btn-primary', 'power', 'Starten', id, 'power', !reachable || isOnline));
+buttons.appendChild(actionButton('btn-primary', 'power', 'Starten', id, 'power', !reachable || isRunning));
 if (server.hasReset !== false) {
-buttons.appendChild(actionButton('btn-secondary', 'reset', 'Reset', id, 'reset', !reachable || !isOnline));
+buttons.appendChild(actionButton('btn-secondary', 'reset', 'Reset', id, 'reset', !canReset));
 }
-buttons.appendChild(actionButton('btn-danger', 'shutdown', 'Herunterfahren', id, 'shutdown', !reachable || !isOnline));
+buttons.appendChild(actionButton('btn-danger', 'shutdown', 'Herunterfahren', id, 'shutdown', !isRunning));
 card.appendChild(buttons);
 return card;
 }
@@ -560,7 +562,8 @@ showNotification(`Verbindungsfehler: ${error}`, 'error');
 function updateBanner(data) {
 const hints = [];
 if (data.defaultCredentials) hints.push('Standard-Passwort aktiv: WEB_PASSWORD in secrets.h setzen.');
-if (data.swarmEnabled === false) hints.push('Schwarm deaktiviert: SWARM_KEY (mind. 16 Zeichen) in secrets.h setzen.');
+if (data.swarmEnabled === false) hints.push('Schwarm deaktiviert: eigenen SWARM_KEY (mind. 16 Zeichen) in secrets.h setzen.');
+if (data.swarmKeyMismatch) hints.push(`Der ESP ${data.swarmKeyMismatch} hat einen anderen SWARM_KEY: auf allen ESPs denselben eintragen.`);
 const banner = document.getElementById('banner');
 banner.textContent = hints.join(' ');
 banner.hidden = hints.length === 0;
