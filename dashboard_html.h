@@ -569,6 +569,7 @@ info.appendChild(infoRow('ESP', server.espIP || '-'));
 info.appendChild(infoRow('Status', status));
 info.appendChild(infoRow('Ping', reachable && server.pingTime ? server.pingTime + ' ms' : '-'));
 info.appendChild(infoRow('ESP Status', reachable ? 'Erreichbar' : 'Nicht erreichbar seit ' + formatAgo(server.lastSeenAgo)));
+info.appendChild(infoRow('ESP Version', server.version || '-'));
 card.appendChild(info);
 const buttons = el('div', 'button-group');
 buttons.appendChild(actionButton('btn-primary', 'power', 'Starten', id, 'power', !reachable || isRunning));

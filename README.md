@@ -380,7 +380,7 @@ Rufst du die Seite über einen Namen auf, muss er zum ESP passen (Hostname oder 
 
 ### Multi-Dashboard
 
-Das Dashboard zeigt jeden Server als Kachel. Du kannst ihn einschalten, herunterfahren (kurzer Druck auf den Power-Button) und, wenn `RESET_BUTTON_PIN` gesetzt ist, zurücksetzen. Ohne Reset-Kabel (`RESET_BUTTON_PIN = -1`) steht dort stattdessen „Neustart“: Der ESP hält den Power-Button 6 s, wartet 2 s und schaltet wieder ein. „Hart ausschalten“ hält ihn nur 6 s. Beides hilft bei einem hängenden Server, nicht gespeicherte Daten gehen verloren, deshalb fragt das Dashboard vorher nach. Wichtig: Der ESP muss dabei Strom behalten. Hängt er am Netzteil des Servers, braucht er die Standby-Spannung (5VSB), sonst geht er mit aus und kann nicht wieder einschalten. Hinweise wie das aktive Standard-Passwort oder ein fehlender `SWARM_KEY` blendet das Dashboard selbst ein.
+Das Dashboard zeigt jeden Server als Kachel. Darin steht auch, welche Firmware-Version der jeweilige ESP hat. Du kannst ihn einschalten, herunterfahren (kurzer Druck auf den Power-Button) und, wenn `RESET_BUTTON_PIN` gesetzt ist, zurücksetzen. Ohne Reset-Kabel (`RESET_BUTTON_PIN = -1`) steht dort stattdessen „Neustart“: Der ESP hält den Power-Button 6 s, wartet 2 s und schaltet wieder ein. „Hart ausschalten“ hält ihn nur 6 s. Beides hilft bei einem hängenden Server, nicht gespeicherte Daten gehen verloren, deshalb fragt das Dashboard vorher nach. Wichtig: Der ESP muss dabei Strom behalten. Hängt er am Netzteil des Servers, braucht er die Standby-Spannung (5VSB), sonst geht er mit aus und kann nicht wieder einschalten. Hinweise wie das aktive Standard-Passwort oder ein fehlender `SWARM_KEY` blendet das Dashboard selbst ein.
 
 ---
 
@@ -464,7 +464,7 @@ Status aller bekannten Server:
       "espReachable": true,
       "pingTime": 4,
       "hasReset": true,
-      "version": "1.3.0"
+      "version": "1.3.1"
     },
     "112233445566": {
       "isLocal": false,
@@ -546,7 +546,7 @@ Beide Versionen liefern unter `GET /api/diag` (Login nur mit `useLogin = true`, 
   "wifi_disconnects": 0,
   "last_disconnect_reason": 0,
   "max_loop_ms": 12,
-  "version": "1.3.0"
+  "version": "1.3.1"
 }
 ```
 

@@ -129,6 +129,14 @@ def test_dashboard_shows_server_address_and_buttons(swarm, tmp_path):
     assert texts == {"Starten": False, "Reset": True, "Herunterfahren": True, "Hart ausschalten": True}
 
 
+def test_dashboard_shows_firmware_version_of_each_esp(swarm, tmp_path):
+    a, b = discovered_pair(swarm, cfg={"firmwareVersion": "9.8.7"})
+    own = a.status()["local"]["version"]
+    cards = {c["title"]: c["info"] for c in render(tmp_path, a)["cards"]}
+    assert f"ESP Version: {own}" in cards["Alpha"] and own != "9.8.7"
+    assert "ESP Version: 9.8.7" in cards["Beta"]
+
+
 def test_dashboard_warns_about_default_credentials_and_disabled_swarm(swarm, tmp_path):
     a = swarm.add("Alpha", cfg={"webUser": None, "webPassword": None, "swarmKey": None})
     a.env["SWCFG_webPassword"] = "serverwatch"  # Standard-Zugangsdaten fuer die Anfragen des Tests

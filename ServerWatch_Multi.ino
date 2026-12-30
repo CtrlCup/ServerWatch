@@ -80,7 +80,7 @@ const char* mdnsServiceName = "serverwatch";      // mDNS Service Name für Auto
 // ENDE DER KONFIGURATIONSVARIABLEN
 // ========================================
 
-const char* firmwareVersion = "1.3.0";
+const char* firmwareVersion = "1.3.1";
 
 // Webserver und WebSocket
 WebServer server(80);
