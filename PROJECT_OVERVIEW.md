@@ -19,7 +19,7 @@ The user-facing documentation (German) is in [README.md](README.md).
 - **External libraries (Multi-Node only)**:
   - `ArduinoJson` 6.x (`bblanchon/ArduinoJson @ ^6.21.3`)
   - `WebSockets` by Markus Sattler (`links2004/WebSockets @ ^2.4.1`)
-- **Tested against**: arduino-esp32 2.0.17 (the code also handles ESP-IDF 5 / core 3.x via `ESP_IDF_VERSION_MAJOR`)
+- **Tested against**: arduino-esp32 2.0.17 (PlatformIO `espressif32 @ 6.12.0`); the multi version does not compile with core 3.x or later
 
 ---
 
@@ -88,7 +88,7 @@ With `useLogin = true` all dashboard endpoints require HTTP Basic Auth. Write re
 | Single | `GET /api/diag` | Diagnostics |
 | Multi | `GET /` | Dashboard |
 | Multi | `GET /api/status` | Status of all servers (`getStatusJson()`) |
-| Multi | `POST /control` | `{"target":"local"\|<id>,"action":"power"\|"shutdown"\|"reset"}`, 409 if the action does not fit the server state, 501 without reset pin |
+| Multi | `POST /control` | `{"target":"local"\|<id>,"action":"power"\|"shutdown"\|"reset"\|"restart"\|"forceoff"}`, 409 if the action does not fit the server state, 501 without reset pin |
 | Multi | `GET /api/wstoken` | `{"token"}` for the WebSocket, `no-store` |
 | Multi | `GET /api/diag` | Diagnostics |
 | Multi | WebSocket `ws://<esp>:81/?t=<token>` | Pushes `{"type":"update","servers":{...}}`, checks token and origin |

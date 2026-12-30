@@ -16,7 +16,7 @@ build() {
     find "$ROOT" -maxdepth 1 -name "*.h" -exec cp {} "$dir/src/" \;
     cat > "$dir/platformio.ini" <<INI
 [env:fw]
-platform = espressif32
+platform = espressif32 @ 6.12.0
 board = $BOARD
 framework = arduino
 build_flags = -Wall -Wextra

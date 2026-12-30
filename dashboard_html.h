@@ -221,6 +221,9 @@ align-items: center;
 justify-content: center;
 gap: 0.5rem;
 }
+.btn-wide {
+flex-basis: 100%;
+}
 .btn:disabled {
 opacity: 0.5;
 cursor: not-allowed;
@@ -345,6 +348,38 @@ left: 1rem;
 bottom: 1rem;
 }
 }
+.overlay {
+position: fixed;
+inset: 0;
+background: rgba(0,0,0,0.6);
+display: flex;
+align-items: center;
+justify-content: center;
+padding: 1rem;
+z-index: 900;
+}
+.overlay[hidden] {
+display: none;
+}
+.dialog {
+background: var(--bg-secondary);
+border: 1px solid var(--border);
+border-radius: 16px;
+box-shadow: var(--shadow);
+padding: 1.5rem;
+max-width: 420px;
+width: 100%;
+}
+.dialog h2 {
+font-size: 1.125rem;
+margin-bottom: 0.75rem;
+}
+.dialog p {
+color: var(--text-secondary);
+font-size: 0.875rem;
+line-height: 1.5;
+margin-bottom: 1.25rem;
+}
 html {
 scroll-behavior: smooth;
 }
@@ -404,6 +439,16 @@ scroll-behavior: smooth;
 <div class="stat-item">
 <div class="stat-value" id="connectedESPs">0</div>
 <div class="stat-label">ESPs Verbunden</div>
+</div>
+</div>
+</div>
+<div class="overlay" id="confirmOverlay" hidden>
+<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+<h2 id="confirmTitle"></h2>
+<p id="confirmText"></p>
+<div class="button-group">
+<button class="btn btn-secondary" id="confirmCancel">Abbrechen</button>
+<button class="btn btn-danger" id="confirmOk"></button>
 </div>
 </div>
 </div>
@@ -489,7 +534,7 @@ const btn = el('button', 'btn ' + className);
 btn.innerHTML = icons[icon];  // statisches Icon
 btn.appendChild(el('span', '', label));
 btn.disabled = disabled;
-btn.addEventListener('click', () => powerAction(id, action));
+btn.addEventListener('click', () => confirmTexts[action] ? askConfirm(id, action) : powerAction(id, action));
 return btn;
 }
 function formatAgo(ms) {
@@ -529,14 +574,43 @@ const buttons = el('div', 'button-group');
 buttons.appendChild(actionButton('btn-primary', 'power', 'Starten', id, 'power', !reachable || isRunning));
 if (server.hasReset !== false) {
 buttons.appendChild(actionButton('btn-secondary', 'reset', 'Reset', id, 'reset', !canReset));
+} else {
+buttons.appendChild(actionButton('btn-secondary', 'reset', 'Neustart', id, 'restart', !canReset));
 }
-buttons.appendChild(actionButton('btn-danger', 'shutdown', 'Herunterfahren', id, 'shutdown', !isRunning));
+buttons.appendChild(actionButton('btn-danger btn-wide', 'shutdown', 'Herunterfahren', id, 'shutdown', !isRunning));
+buttons.appendChild(actionButton('btn-secondary btn-wide', 'power', 'Hart ausschalten', id, 'forceoff', !canReset));
 card.appendChild(buttons);
 return card;
 }
-const actionNames = { power: 'Starten', reset: 'Reset', shutdown: 'Herunterfahren' };
+const actionNames = { power: 'Starten', reset: 'Reset', shutdown: 'Herunterfahren', restart: 'Neustart', forceoff: 'Hart ausschalten' };
+const confirmTexts = {
+restart: 'Der Server wird hart ausgeschaltet und danach wieder gestartet. Nicht gespeicherte Daten gehen verloren. Das dauert etwa 10 Sekunden.',
+forceoff: 'Der Server wird sofort hart ausgeschaltet. Nicht gespeicherte Daten gehen verloren.'
+};
+let pendingAction = null;
+function askConfirm(id, action) {
+pendingAction = { id, action };
+const server = servers[id] || {};
+document.getElementById('confirmTitle').textContent = `${server.serverName || 'Server'}: ${actionNames[action]}?`;
+document.getElementById('confirmText').textContent = confirmTexts[action];
+document.getElementById('confirmOk').textContent = actionNames[action];
+document.getElementById('confirmOverlay').hidden = false;
+document.getElementById('confirmCancel').focus();
+}
+function closeConfirm(run) {
+const pending = pendingAction;
+pendingAction = null;
+document.getElementById('confirmOverlay').hidden = true;
+if (run && pending) powerAction(pending.id, pending.action);
+}
+document.getElementById('confirmCancel').addEventListener('click', () => closeConfirm(false));
+document.getElementById('confirmOk').addEventListener('click', () => closeConfirm(true));
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeConfirm(false); });
 function powerAction(serverId, action) {
-if (!servers[serverId]) return;
+if (!servers[serverId]) {
+showNotification('Fehler: Server ist nicht mehr in der Liste', 'error');
+return;
+}
 fetch('/control', {
 method: 'POST',
 headers: {

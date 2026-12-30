@@ -126,7 +126,7 @@ def test_dashboard_shows_server_address_and_buttons(swarm, tmp_path):
     (card,) = r["cards"]
     assert "Server: 192.168.178.1:80" in card["info"]
     texts = {b["text"]: b["disabled"] for b in card["buttons"]}
-    assert texts == {"Starten": False, "Reset": True, "Herunterfahren": True}
+    assert texts == {"Starten": False, "Reset": True, "Herunterfahren": True, "Hart ausschalten": True}
 
 
 def test_dashboard_warns_about_default_credentials_and_disabled_swarm(swarm, tmp_path):

@@ -155,7 +155,7 @@ Pin 1 (Anode) bekommt das Signal über den Vorwiderstand, Pin 2 (Kathode) geht a
 ### Voraussetzungen
 
 - [Arduino IDE](https://www.arduino.cc/en/software) (Version 1.8.x oder 2.x) oder [PlatformIO](https://platformio.org/)
-- ESP32 Board-Support (`esp32 by Espressif Systems`). Entwickelt und getestet wurde mit arduino-esp32 2.0.17. Der Code enthält auch Anpassungen für Core 3.x.
+- ESP32 Board-Support (`esp32 by Espressif Systems`). Entwickelt und getestet wurde mit arduino-esp32 2.0.17. **Installiere eine 2.x-Version**, mit Core 3.x und neuer kompiliert die Multi-Version nicht.
 
 ### 📦 Bibliotheken
 
@@ -249,7 +249,7 @@ mein-projekt/
 
 ```ini
 [env:esp32-c3]
-platform = espressif32
+platform = espressif32 @ 6.12.0
 board = esp32-c3-devkitm-1
 framework = arduino
 monitor_speed = 115200
@@ -371,7 +371,7 @@ Rufst du die Seite über einen Namen auf, muss er zum ESP passen (Hostname oder 
 
 ### Multi-Dashboard
 
-Das Dashboard zeigt jeden Server als Kachel. Du kannst ihn einschalten, herunterfahren (kurzer Druck auf den Power-Button) und, wenn `RESET_BUTTON_PIN` gesetzt ist, zurücksetzen. Hinweise wie das aktive Standard-Passwort oder ein fehlender `SWARM_KEY` blendet das Dashboard selbst ein.
+Das Dashboard zeigt jeden Server als Kachel. Du kannst ihn einschalten, herunterfahren (kurzer Druck auf den Power-Button) und, wenn `RESET_BUTTON_PIN` gesetzt ist, zurücksetzen. Ohne Reset-Kabel (`RESET_BUTTON_PIN = -1`) steht dort stattdessen „Neustart“: Der ESP hält den Power-Button 6 s, wartet 2 s und schaltet wieder ein. „Hart ausschalten“ hält ihn nur 6 s. Beides hilft bei einem hängenden Server, nicht gespeicherte Daten gehen verloren, deshalb fragt das Dashboard vorher nach. Wichtig: Der ESP muss dabei Strom behalten. Hängt er am Netzteil des Servers, braucht er die Standby-Spannung (5VSB), sonst geht er mit aus und kann nicht wieder einschalten. Hinweise wie das aktive Standard-Passwort oder ein fehlender `SWARM_KEY` blendet das Dashboard selbst ein.
 
 ---
 
@@ -455,7 +455,7 @@ Status aller bekannten Server:
       "espReachable": true,
       "pingTime": 4,
       "hasReset": true,
-      "version": "1.1.1"
+      "version": "1.2.0"
     },
     "112233445566": {
       "isLocal": false,
@@ -477,7 +477,7 @@ Löst eine Aktion aus. JSON und eigener Origin sind Pflicht, Login nur mit `useL
 | Feld | Werte |
 |------|-------|
 | `target` | `"local"` (dieser ESP) oder die ID eines anderen ESP aus `/api/status` |
-| `action` | `"power"` (einschalten), `"shutdown"` (Power-Button drücken, um herunterzufahren), `"reset"` |
+| `action` | `"power"` (einschalten), `"shutdown"` (Power-Button drücken, um herunterzufahren), `"reset"`, `"forceoff"` (hart ausschalten: Power-Button 6 s halten), `"restart"` (hart ausschalten, 2 s warten, einschalten) |
 
 Antwort bei Erfolg: `{"success":true}`, sonst `{"success":false,"error":"..."}` mit diesen Codes:
 
@@ -485,7 +485,7 @@ Antwort bei Erfolg: `{"success":true}`, sonst `{"success":false,"error":"..."}` 
 |------|-----------|
 | 400 | ungültiges JSON, kein Ziel oder unbekannte Aktion |
 | 404 | unbekanntes Ziel |
-| 409 | `power`, obwohl der Server läuft („Server läuft bereits“); `shutdown`, obwohl er aus ist („Server ist bereits aus“); `reset`, obwohl er aus ist („Server ist aus“, nur mit Spannungsabgriff); `power` innerhalb von 30 s nach dem letzten `power` oder `reset` („Server startet gerade“); oder ein Taster wird gerade gedrückt |
+| 409 | `power`, obwohl der Server läuft („Server läuft bereits“); `shutdown`, obwohl er aus ist („Server ist bereits aus“); `reset`, `restart` oder `forceoff`, obwohl er aus ist („Server ist aus“, nur mit Spannungsabgriff); `power` innerhalb von 30 s nach dem letzten `power`, `reset` oder `restart` („Server startet gerade“); oder ein Taster wird gerade gedrückt |
 | 501 | `reset`, aber `RESET_BUTTON_PIN` ist -1 |
 | 504 | der Ziel-ESP antwortet nicht |
 
@@ -537,7 +537,7 @@ Beide Versionen liefern unter `GET /api/diag` (Login nur mit `useLogin = true`, 
   "wifi_disconnects": 0,
   "last_disconnect_reason": 0,
   "max_loop_ms": 12,
-  "version": "1.1.1"
+  "version": "1.2.0"
 }
 ```
 

@@ -58,6 +58,8 @@ const char* localDomain = "fritz.box";            // zusätzliche lokale DNS-Dom
 // Timing Konfiguration
 const int powerButtonTime = 800;                  // Millisekunden für Power-Button Druck
 const int resetButtonTime = 500;                  // Millisekunden für Reset-Button Druck
+const int forceOffTime = 6000;                    // Millisekunden für hartes Ausschalten (Power-Button gehalten)
+const int restartPause = 2000;                    // Millisekunden zwischen hartem Ausschalten und Einschalten beim Neustart
 const int scanInterval = 10000;                   // Millisekunden zwischen Netzwerk-Scans (10 Sekunden)
 const int statusCheckInterval = 3000;             // Millisekunden zwischen Status-Checks (3 Sekunden)
 const int pingTimeout = 1000;                     // Millisekunden Timeout für Ping-Versuche
@@ -73,7 +75,7 @@ const char* mdnsServiceName = "serverwatch";      // mDNS Service Name für Auto
 // ENDE DER KONFIGURATIONSVARIABLEN
 // ========================================
 
-const char* firmwareVersion = "1.1.1";
+const char* firmwareVersion = "1.2.0";
 
 // Webserver und WebSocket
 WebServer server(80);
@@ -518,19 +520,28 @@ void sendStatusToClients() {
 // ein langer und der Server hart ausgeschaltet.
 volatile int pressedPin = -1;
 volatile unsigned long pressDuration = 0;
-unsigned long lastStartPress = 0;                 // letzter Druck durch "Starten" oder "Reset", 0 = noch keiner
+volatile bool startAfterPress = false;            // Neustart: nach dem Loslassen kurz warten und wieder einschalten
+volatile unsigned long lastStartPress = 0;        // letzter Druck, nach dem der Server bootet, 0 = noch keiner
 
 void releaseTask(void* param) {
     vTaskDelay(pdMS_TO_TICKS(pressDuration));
     digitalWrite(pressedPin, LOW);
+    if (startAfterPress) {
+        vTaskDelay(pdMS_TO_TICKS(restartPause));
+        digitalWrite(pressedPin, HIGH);
+        vTaskDelay(pdMS_TO_TICKS(powerButtonTime));
+        digitalWrite(pressedPin, LOW);
+        lastStartPress = millis() | 1;
+    }
     pressedPin = -1;
     vTaskDelete(NULL);
 }
 
-bool pressButton(int pin, unsigned long durationMs) {
+bool pressButton(int pin, unsigned long durationMs, bool startAfter) {
     if (pressedPin != -1) return false;
     pressedPin = pin;
     pressDuration = durationMs;
+    startAfterPress = startAfter;
     digitalWrite(pin, HIGH);
     // Höhere Priorität als loop() und Monitor-Task, damit das Loslassen pünktlich kommt
     if (xTaskCreate(releaseTask, "release", 2048, NULL, 3, NULL) != pdPASS) {
@@ -548,7 +559,9 @@ bool serverIsOn() {
 
 // Lokalen Server steuern (Issues #11, #12, #13)
 ActionResult executeLocalAction(const String& action) {
-    if (action != "power" && action != "shutdown" && action != "reset") {
+    // restart und forceoff halten den Power-Button lange: wirkt auch bei hängendem Server und ohne Reset-Kabel
+    bool force = action == "restart" || action == "forceoff";
+    if (action != "power" && action != "shutdown" && action != "reset" && !force) {
         return {400, "Unbekannte Aktion: " + action};
     }
     if (action == "reset" && RESET_BUTTON_PIN == -1) {
@@ -556,17 +569,19 @@ ActionResult executeLocalAction(const String& action) {
     }
     bool on = serverIsOn();
     if (action == "power" && on) return {409, "Server läuft bereits"};
+    if (pressedPin != -1) return {409, "Es wird bereits ein Taster gedrückt"};  // vor der Startsperre: die setzt auch releaseTask
     if (action == "power" && lastStartPress != 0 && millis() - lastStartPress < startCooldown) {
         return {409, "Server startet gerade, bitte kurz warten"};
     }
     if (action == "shutdown" && !on) return {409, "Server ist bereits aus"};
     // Ohne Spannungsabgriff ist "aus" nur geraten: ein hängender Server muss sich trotzdem zurücksetzen lassen
-    if (action == "reset" && usePowerSense && !on) return {409, "Server ist aus"};
+    if ((action == "reset" || force) && usePowerSense && !on) return {409, "Server ist aus"};
 
     int pin = action == "reset" ? RESET_BUTTON_PIN : POWER_BUTTON_PIN;
-    unsigned long duration = action == "reset" ? resetButtonTime : powerButtonTime;
-    if (!pressButton(pin, duration)) return {409, "Es wird bereits ein Taster gedrückt"};
-    if (action != "shutdown") lastStartPress = millis() | 1;  // nach Reset bootet der Server ebenfalls
+    unsigned long duration = action == "reset" ? resetButtonTime : force ? forceOffTime : powerButtonTime;
+    if (!pressButton(pin, duration, action == "restart")) return {409, "Es wird bereits ein Taster gedrückt"};
+    if (action == "power" || action == "reset") lastStartPress = millis() | 1;  // nach Reset bootet der Server ebenfalls
+    if (action == "forceoff") lastStartPress = 0;  // danach bootet nichts mehr, Starten sofort erlauben
     Serial.println("Aktion ausgeführt: " + action);
     return {200, ""};
 }
