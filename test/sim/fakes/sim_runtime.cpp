@@ -692,6 +692,10 @@ wl_status_t WiFiClass::begin(const char* ssid, const char*, int32_t, const uint8
     return g_wifi.status;
 }
 wl_status_t WiFiClass::begin() { return begin(ssid_.c_str()); }
+bool WiFiClass::config(IPAddress ip, IPAddress gw, IPAddress mask, IPAddress dns1, IPAddress) {
+    sim::event(("wifi_config " + ip.toString() + " " + gw.toString() + " " + mask.toString() + " " + dns1.toString()).c_str());
+    return true;
+}
 bool WiFiClass::disconnect(bool, bool) {
     std::lock_guard<std::recursive_mutex> lk(g_wifi_mutex);
     sim::event("wifi_disconnect_called");

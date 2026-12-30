@@ -55,6 +55,11 @@ const bool reduceTxPower = true;                  // true senkt die WLAN-Sendele
 const bool useLogin = false;                      // true, wenn der ESP außerhalb des privaten Netzes erreichbar ist (aktiviert Login per HTTP Basic Auth)
 const char* localDomain = "fritz.box";            // zusätzliche lokale DNS-Domain des Routers, "" = keine
 
+// Feste IP-Adresse des ESP, "" = automatisch per DHCP. Jeder ESP braucht eine eigene, außerhalb des DHCP-Bereichs im Router
+const char* staticIP = "";                        // z. B. "192.168.178.211"
+const char* staticGateway = "192.168.178.1";      // IP des Routers (nur mit staticIP)
+const char* staticSubnet = "255.255.255.0";       // Subnetzmaske (nur mit staticIP)
+
 // Timing Konfiguration
 const int powerButtonTime = 800;                  // Millisekunden für Power-Button Druck
 const int resetButtonTime = 500;                  // Millisekunden für Reset-Button Druck
@@ -75,7 +80,7 @@ const char* mdnsServiceName = "serverwatch";      // mDNS Service Name für Auto
 // ENDE DER KONFIGURATIONSVARIABLEN
 // ========================================
 
-const char* firmwareVersion = "1.2.0";
+const char* firmwareVersion = "1.3.0";
 
 // Webserver und WebSocket
 WebServer server(80);
@@ -208,6 +213,18 @@ void startWiFi() {
     if (reduceTxPower) WiFi.setTxPower(WIFI_POWER_8_5dBm);
 }
 
+// Feste IP setzen, falls konfiguriert; bei Tippfehlern lieber DHCP als gar nicht erreichbar
+void setupStaticIP() {
+    if (strlen(staticIP) == 0) return;
+    IPAddress ip, gateway, subnet;
+    if (ip.fromString(staticIP) && gateway.fromString(staticGateway) && subnet.fromString(staticSubnet) &&
+        WiFi.config(ip, gateway, subnet, gateway)) {
+        Serial.println("Feste IP: " + ip.toString());
+    } else {
+        Serial.println("WARNUNG: feste IP ungültig, verwende DHCP");
+    }
+}
+
 // WiFi Setup
 void setupWiFi() {
     Serial.println("\n=== ServerWatch Multi ESP32 ===");
@@ -220,6 +237,7 @@ void setupWiFi() {
     nodeId.toLowerCase();
     espHostname = makeHostname(serverName, nodeId);
     WiFi.setHostname(espHostname.c_str());
+    setupStaticIP();
     
     // Stellt sicher, dass das WiFi-Modul nicht in den Schlafmodus geht (wichtig für Fritzboxen)
     WiFi.setSleep(false);

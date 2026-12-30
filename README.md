@@ -313,6 +313,11 @@ const bool reduceTxPower = true;          // true senkt die WLAN-Sendeleistung a
 const bool useLogin = false;              // true: Login per HTTP Basic Auth, nötig wenn der ESP exponiert ist
 const char* localDomain = "fritz.box";    // lokale DNS-Domain des Routers, "" = keine
 
+// Feste IP-Adresse des ESP
+const char* staticIP = "";                // z. B. "192.168.178.211", "" = automatisch per DHCP
+const char* staticGateway = "192.168.178.1";   // IP des Routers (nur mit staticIP)
+const char* staticSubnet = "255.255.255.0";    // Subnetzmaske (nur mit staticIP)
+
 // Timing
 const int powerButtonTime = 800;          // Druckdauer Power-Button (ms)
 const int resetButtonTime = 500;          // Druckdauer Reset-Button (ms)
@@ -327,6 +332,10 @@ const char* mdnsServiceName = "serverwatch";      // Service-Name für die ESP-E
 ```
 
 Der Hostname setzt sich zusammen als `serverwatch-<name>-<letzte 6 Stellen der MAC>`, zum Beispiel `serverwatch-heimserver-a1b2c3`. Der Name wird dabei in Kleinbuchstaben und gültige Hostname-Zeichen umgewandelt. Die MAC-Endung macht den Hostnamen eindeutig, auch wenn zwei ESPs denselben `serverName` tragen.
+
+### Feste IP-Adresse (Multi)
+
+Mit `staticIP` bekommt der ESP immer dieselbe Adresse, unabhängig vom Router. Gib jedem ESP eine eigene und wähle sie **außerhalb des DHCP-Bereichs**, sonst kann der Router sie doppelt vergeben (Fritzbox ab Werk: `.20` bis `.200`). Ist eine der drei Angaben keine gültige Adresse, verwendet der ESP DHCP und schreibt eine Warnung ins serielle Log. Die Erkennung anderer ESPs funktioniert unverändert.
 
 ### Sendeleistung reduzieren
 
@@ -455,7 +464,7 @@ Status aller bekannten Server:
       "espReachable": true,
       "pingTime": 4,
       "hasReset": true,
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     "112233445566": {
       "isLocal": false,
@@ -537,7 +546,7 @@ Beide Versionen liefern unter `GET /api/diag` (Login nur mit `useLogin = true`, 
   "wifi_disconnects": 0,
   "last_disconnect_reason": 0,
   "max_loop_ms": 12,
-  "version": "1.2.0"
+  "version": "1.3.0"
 }
 ```
 

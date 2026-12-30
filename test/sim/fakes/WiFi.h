@@ -65,7 +65,7 @@ public:
     bool persistent(bool) { return true; }
     bool setTxPower(wifi_power_t p) { txpower_ = p; return true; }
     wifi_power_t getTxPower() { return txpower_; }
-    bool config(IPAddress, IPAddress, IPAddress, IPAddress = IPAddress(), IPAddress = IPAddress()) { return true; }
+    bool config(IPAddress ip, IPAddress gw, IPAddress mask, IPAddress dns1 = IPAddress(), IPAddress = IPAddress());
 
     wl_status_t begin(const char* ssid, const char* pass = nullptr, int32_t channel = 0, const uint8_t* bssid = nullptr, bool connect = true);
     wl_status_t begin();
